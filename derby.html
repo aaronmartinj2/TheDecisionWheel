@@ -921,7 +921,17 @@ function startRace() {
   raceStatus.textContent = "They're off!";
 
   const n = labels.length;
-  const winnerIdx = Math.floor(Math.random() * n);
+  const wins = getWins();
+
+  // Weighted random: weight = 1 / (wins + 1). More wins = less likely to be picked.
+  const weights = labels.map(l => 1 / ((wins[l] || 0) + 1));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  let rand = Math.random() * totalWeight;
+  let winnerIdx = 0;
+  for (let i = 0; i < n; i++) {
+    rand -= weights[i];
+    if (rand <= 0) { winnerIdx = i; break; }
+  }
   const RACE_DURATION = 11000;
   const MIN_DURATION = 10000;
   const startTime = performance.now();
