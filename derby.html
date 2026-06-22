@@ -466,7 +466,7 @@ h1 {
 
 .win-row {
   display: grid;
-  grid-template-columns: auto 1fr auto auto auto;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
   gap: 0.5rem;
   padding: 0.4rem 0.5rem;
@@ -477,10 +477,10 @@ h1 {
 
 .win-row.leader { background: rgba(212,168,32,0.08); border: 1px solid rgba(212,168,32,0.2); }
 .win-name { font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.win-bar { width: 60px; height: 5px; background: rgba(0,0,0,0.3); border-radius: 3px; overflow: hidden; }
+.win-bar { width: 50px; height: 5px; background: rgba(0,0,0,0.3); border-radius: 3px; overflow: hidden; }
 .win-bar-fill { height: 100%; background: linear-gradient(90deg, var(--dirt), var(--gold)); transition: width 0.5s; }
-.win-count { font-size: 0.8rem; font-weight: 700; color: var(--gold); min-width: 1.5rem; text-align: right; }
-.win-odds { font-size: 0.7rem; color: var(--cream-dim); min-width: 2.8rem; text-align: right; font-family: 'Courier Prime', monospace; }
+.win-count { font-size: 0.75rem; font-weight: 700; color: var(--gold); text-align: right; white-space: nowrap; }
+.win-odds { display: none; }
 .empty-state { text-align: center; padding: 1.5rem; color: var(--cream-dim); font-style: italic; font-size: 0.85rem; }
 
 /* Race button */
@@ -884,8 +884,7 @@ function renderWins() {
       <div class="color-dot" style="background:${COLORS[i%COLORS.length]}"></div>
       <div class="win-name">${label||`Entry ${i+1}`}</div>
       <div class="win-bar"><div class="win-bar-fill" style="width:${(c/maxC)*100}%"></div></div>
-      <div class="win-count">${c}</div>
-      <div class="win-odds">${odds[i]}%</div>
+      <div class="win-count">${c}w &nbsp;<span style="color:var(--cream-dim);font-weight:400;">${odds[i]}%</span></div>
     `;
     winsListEl.appendChild(row);
   });
