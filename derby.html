@@ -466,7 +466,7 @@ h1 {
 
 .win-row {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto 1fr auto auto auto;
   align-items: center;
   gap: 0.5rem;
   padding: 0.4rem 0.5rem;
@@ -479,7 +479,8 @@ h1 {
 .win-name { font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .win-bar { width: 60px; height: 5px; background: rgba(0,0,0,0.3); border-radius: 3px; overflow: hidden; }
 .win-bar-fill { height: 100%; background: linear-gradient(90deg, var(--dirt), var(--gold)); transition: width 0.5s; }
-.win-count { font-size: 0.8rem; font-weight: 700; color: var(--gold); min-width: 2rem; text-align: right; }
+.win-count { font-size: 0.8rem; font-weight: 700; color: var(--gold); min-width: 1.5rem; text-align: right; }
+.win-odds { font-size: 0.7rem; color: var(--cream-dim); min-width: 2.8rem; text-align: right; font-family: 'Courier Prime', monospace; }
 .empty-state { text-align: center; padding: 1.5rem; color: var(--cream-dim); font-style: italic; font-size: 0.85rem; }
 
 /* Race button */
@@ -862,11 +863,17 @@ function renderList() {
 function renderWins() {
   const labels = getLabels();
   const wins = getWins();
+  const handicaps = getActive().handicaps || {};
   winsListEl.innerHTML = '';
   let total = 0;
   Object.values(wins).forEach(v => total += (v||0));
   totalWinsEl.textContent = total;
   if (!labels.length) { winsListEl.innerHTML = '<div class="empty-state">No races yet.</div>'; return; }
+
+  const weights = labels.map(l => Math.max(0.02, handicaps[l] !== undefined ? handicaps[l] : 1.0));
+  const totalW = weights.reduce((a, b) => a + b, 0);
+  const odds = weights.map(w => ((w / totalW) * 100).toFixed(1));
+
   const counts = labels.map(l => wins[l] || 0);
   const maxC = Math.max(1, ...counts);
   labels.forEach((label, i) => {
@@ -878,6 +885,7 @@ function renderWins() {
       <div class="win-name">${label||`Entry ${i+1}`}</div>
       <div class="win-bar"><div class="win-bar-fill" style="width:${(c/maxC)*100}%"></div></div>
       <div class="win-count">${c}</div>
+      <div class="win-odds">${odds[i]}%</div>
     `;
     winsListEl.appendChild(row);
   });
@@ -922,9 +930,19 @@ function startRace() {
 
   const n = labels.length;
   const wins = getWins();
+  const active = getActive();
 
-  // Weighted random: weight = 1 / (wins + 1). More wins = less likely to be picked.
-  const weights = labels.map(l => 1 / ((wins[l] || 0) + 1));
+  // Handicap weights stored separately so they can recover independently of win counts.
+  // Initial weight for any horse = 1.0. After a win, drops to 0.05. Floors at 0.02.
+  // After each race they don't win, nudges up by 0.06, capped at 1.0.
+  if (!active.handicaps) active.handicaps = {};
+  const H = active.handicaps;
+
+  // Ensure every current label has a handicap entry
+  labels.forEach(l => { if (H[l] === undefined) H[l] = 1.0; });
+
+  // Pick winner using handicap weights
+  const weights = labels.map(l => Math.max(0.02, H[l] || 1.0));
   const totalWeight = weights.reduce((a, b) => a + b, 0);
   let rand = Math.random() * totalWeight;
   let winnerIdx = 0;
@@ -1029,6 +1047,21 @@ function startRace() {
       const wins = getWins();
       const key = labels[winnerIdx] || `__e_${winnerIdx}`;
       wins[key] = (wins[key] || 0) + 1;
+
+      // Update handicaps
+      const active2 = getActive();
+      if (!active2.handicaps) active2.handicaps = {};
+      labels.forEach((l, i) => {
+        if (!l) return;
+        if (i === winnerIdx) {
+          // Winner: crash weight down to 0.05, floor at 0.02
+          active2.handicaps[l] = Math.max(0.02, (active2.handicaps[l] || 1.0) * 0.05);
+        } else {
+          // Losers: recover +0.06 per race, cap at 1.0
+          active2.handicaps[l] = Math.min(1.0, (active2.handicaps[l] || 1.0) + 0.06);
+        }
+      });
+
       saveState();
       renderWins();
     }
@@ -1080,8 +1113,8 @@ addBtn.addEventListener('click', () => {
   const inputs = listEl.querySelectorAll('.label-input');
   if (inputs.length) inputs[inputs.length-1].focus();
 });
-clearBtn.addEventListener('click', () => { if (!confirm('Clear all entries?')) return; getActive().labels=[]; saveState(); renderAll(); winnerBanner.classList.remove('show'); });
-resetBtn.addEventListener('click', () => { if (!confirm('Reset to defaults?')) return; getActive().labels=[...DEFAULTS]; saveState(); renderAll(); winnerBanner.classList.remove('show'); });
+clearBtn.addEventListener('click', () => { getActive().labels=[]; saveState(); renderAll(); winnerBanner.classList.remove('show'); });
+resetBtn.addEventListener('click', () => { getActive().labels=[...DEFAULTS]; saveState(); renderAll(); winnerBanner.classList.remove('show'); });
 setSelect.addEventListener('change', e => switchToSet(e.target.value));
 saveBtn.addEventListener('click', saveCurrent);
 saveAsBtn.addEventListener('click', saveSetAs);
@@ -1100,12 +1133,13 @@ renameBtn.addEventListener('click', () => {
 });
 deleteSetBtn.addEventListener('click', () => {
   if (!state.activeSet) return;
-  if (!confirm(`Delete "${state.activeSet}"?`)) return;
   delete state.sets[state.activeSet]; state.activeSet = null; saveState(); renderAll(); winnerBanner.classList.remove('show');
 });
 clearWinsBtn.addEventListener('click', () => {
-  if (!confirm('Clear win record for this set?')) return;
-  getActive().wins = {}; saveState(); renderWins();
+  const active = getActive();
+  active.wins = {};
+  active.handicaps = {};
+  saveState(); renderWins();
 });
 tabs.forEach(t => t.addEventListener('click', () => {
   const target = t.dataset.tab;
